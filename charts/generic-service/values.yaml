@@ -1,0 +1,114 @@
+# Default values for generic-service.
+# Every service on the platform uses this chart; per-service and per-environment
+# differences live in gitops/apps/<env>/<service>/values.yaml.
+
+# -- Overrides the resource name (defaults to the Helm release name)
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/example/service
+  # -- Set by CI (immutable git-SHA tag). Never use "latest".
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+replicaCount: 2
+
+containerPort: 8080
+
+# -- Plain environment variables
+env: {}
+#  LOG_LEVEL: info
+
+# -- Load env vars from existing ConfigMaps / Secrets (secrets are never stored in git)
+envFrom: []
+#  - secretRef:
+#      name: orders-api-secrets
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+probes:
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    failureThreshold: 3
+  readiness:
+    path: /readyz
+    initialDelaySeconds: 3
+    periodSeconds: 5
+    failureThreshold: 3
+  startup:
+    path: /healthz
+    periodSeconds: 5
+    failureThreshold: 24
+
+# -- Rolling update that never drops below desired capacity
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 25%
+    maxUnavailable: 0
+
+terminationGracePeriodSeconds: 30
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+serviceAccount:
+  create: true
+  automountToken: false
+
+service:
+  type: ClusterIP
+  port: 80
+
+ingress:
+  enabled: false
+  # -- Empty = use the cluster default IngressClass (Traefik on k3d, nginx elsewhere)
+  className: ""
+  host: ""
+  path: /
+  annotations: {}
+  tls: false
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+# -- Spread replicas across nodes so one node failure can't take the service down
+topologySpread:
+  enabled: true
+
+metrics:
+  # -- Create a Prometheus Operator ServiceMonitor scraping /metrics
+  serviceMonitor:
+    enabled: false
+    path: /metrics
+    interval: 30s
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

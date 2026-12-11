@@ -1,0 +1,5 @@
+{{ include "generic-service.fullname" . }} deployed with image {{ include "generic-service.image" . }}
+
+Port-forward to test locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "generic-service.fullname" . }} 8080:{{ .Values.service.port }}
+  curl localhost:8080/healthz

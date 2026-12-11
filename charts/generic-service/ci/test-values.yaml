@@ -1,0 +1,15 @@
+# Used by CI (helm lint / template) to exercise every optional template.
+image:
+  repository: ghcr.io/example/orders-api
+  tag: "0123456"
+ingress:
+  enabled: true
+  host: orders.example.test
+  tls: true
+autoscaling:
+  enabled: true
+metrics:
+  serviceMonitor:
+    enabled: true
+env:
+  LOG_LEVEL: debug
