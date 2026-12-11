@@ -8,10 +8,12 @@ RUN dotnet restore
 COPY . ./
 RUN dotnet publish -c Release -o /out --no-restore
 
-# ---- runtime: chiseled-style small image, non-root ----
+# ---- runtime: small ASP.NET image, non-root ----
 FROM mcr.microsoft.com/dotnet/aspnet:8.0-alpine AS runtime
 ENV PORT=8080 \
     DOTNET_RUNNING_IN_CONTAINER=true
+# Pick up Alpine security fixes (openssl, busybox, ...) released after the base image was built
+RUN apk upgrade --no-cache
 WORKDIR /app
 COPY --from=build /out ./
 # numeric UID of the built-in "app" user so runAsNonRoot can verify it

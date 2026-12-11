@@ -47,6 +47,10 @@ jobs:
         with:
           context: ${{ inputs.service-path }}
           load: true
+          pull: true
+          # Always rebuild the runtime stage so `apk upgrade` picks up new security fixes
+          # instead of reusing a cached layer from weeks ago.
+          no-cache-filters: runtime
           tags: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
           cache-from: type=gha,scope=${{ inputs.service-name }}
           cache-to: type=gha,mode=max,scope=${{ inputs.service-name }}
