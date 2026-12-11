@@ -1,0 +1,42 @@
+# Shared container stage: build, scan, then push (main branch only).
+parameters:
+  - name: serviceName
+    type: string
+  - name: servicePath
+    type: string
+  - name: registry
+    type: string
+  - name: registryServiceConnection
+    type: string
+
+stages:
+  - stage: Container
+    dependsOn: Security
+    variables:
+      imageTag: $[ substring(variables['Build.SourceVersion'], 0, 7) ]
+      isMain: $[ eq(variables['Build.SourceBranch'], 'refs/heads/main') ]
+    jobs:
+      - job: image
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - script: |
+              docker build -t ${{ parameters.registry }}/${{ parameters.serviceName }}:$(imageTag) ${{ parameters.servicePath }}
+            displayName: Build image
+
+          - script: |
+              curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+              trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 \
+                ${{ parameters.registry }}/${{ parameters.serviceName }}:$(imageTag)
+            displayName: Scan image
+
+          - task: Docker@2
+            condition: and(succeeded(), eq(variables.isMain, true))
+            displayName: Log in to registry
+            inputs:
+              command: login
+              containerRegistry: ${{ parameters.registryServiceConnection }}
+
+          - script: docker push ${{ parameters.registry }}/${{ parameters.serviceName }}:$(imageTag)
+            condition: and(succeeded(), eq(variables.isMain, true))
+            displayName: Push image

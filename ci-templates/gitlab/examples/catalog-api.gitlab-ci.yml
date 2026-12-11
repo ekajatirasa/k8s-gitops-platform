@@ -1,0 +1,10 @@
+include:
+  - project: platform/ci-templates
+    ref: v1
+    file: templates/pipeline.gitlab-ci.yml
+
+variables:
+  SERVICE_NAME: catalog-api
+  SERVICE_PATH: apps/catalog-api
+  SERVICE_RUNTIME: dotnet
+  GITOPS_REPO: platform/gitops-config

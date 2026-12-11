@@ -1,0 +1,11 @@
+# .gitlab-ci.yml of a service repository: include the shared template and set variables.
+include:
+  - project: platform/ci-templates
+    ref: v1
+    file: templates/pipeline.gitlab-ci.yml
+
+variables:
+  SERVICE_NAME: orders-api
+  SERVICE_PATH: apps/orders-api
+  SERVICE_RUNTIME: node
+  GITOPS_REPO: platform/gitops-config

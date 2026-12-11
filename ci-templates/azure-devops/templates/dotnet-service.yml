@@ -1,0 +1,53 @@
+# Pipeline template for any .NET service — same stages as node-service.yml,
+# only the Build stage differs. Security, container and deploy stages are shared.
+parameters:
+  - name: serviceName
+    type: string
+  - name: servicePath
+    type: string
+  - name: dotnetVersion
+    type: string
+    default: "8.0.x"
+  - name: registry
+    type: string
+    default: harbor.example.internal/platform
+  - name: registryServiceConnection
+    type: string
+    default: harbor-registry
+  - name: gitopsRepo
+    type: string
+    default: gitops-config
+
+stages:
+  - stage: Build
+    jobs:
+      - job: build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: UseDotNet@2
+            inputs:
+              packageType: sdk
+              version: ${{ parameters.dotnetVersion }}
+          - script: |
+              dotnet restore
+              dotnet build -c Release --no-restore -warnaserror
+              dotnet publish -c Release --no-build -o $(Build.ArtifactStagingDirectory)/publish
+            workingDirectory: ${{ parameters.servicePath }}
+            displayName: Restore, build, publish
+
+  - template: stages/security.yml
+    parameters:
+      servicePath: ${{ parameters.servicePath }}
+
+  - template: stages/container.yml
+    parameters:
+      serviceName: ${{ parameters.serviceName }}
+      servicePath: ${{ parameters.servicePath }}
+      registry: ${{ parameters.registry }}
+      registryServiceConnection: ${{ parameters.registryServiceConnection }}
+
+  - template: stages/gitops-bump.yml
+    parameters:
+      serviceName: ${{ parameters.serviceName }}
+      gitopsRepo: ${{ parameters.gitopsRepo }}

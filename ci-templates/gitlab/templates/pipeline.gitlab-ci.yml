@@ -1,0 +1,107 @@
+# Shared GitLab CI template. Services `include` this file and set a few variables;
+# the build job is picked by SERVICE_RUNTIME (node | dotnet).
+#
+# Same stages as the GitHub Actions and Azure DevOps pipelines in this repo.
+
+stages:
+  - build
+  - security
+  - container
+  - deploy
+
+variables:
+  SERVICE_NAME: ""          # e.g. orders-api
+  SERVICE_PATH: "."         # path to the service inside the repo
+  SERVICE_RUNTIME: node     # node | dotnet
+  REGISTRY: $CI_REGISTRY_IMAGE
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+  GITOPS_REPO: ""           # e.g. platform/gitops-config (project path)
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+# ---------------------------------------------------------------- build
+build:node:
+  stage: build
+  image: node:22-alpine
+  rules:
+    - if: $SERVICE_RUNTIME == "node"
+  cache:
+    key:
+      files: [$SERVICE_PATH/package-lock.json]
+    paths: [$SERVICE_PATH/.npm/]
+  script:
+    - cd "$SERVICE_PATH"
+    - npm ci --cache .npm --prefer-offline
+    - npm test
+
+build:dotnet:
+  stage: build
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  rules:
+    - if: $SERVICE_RUNTIME == "dotnet"
+  script:
+    - cd "$SERVICE_PATH"
+    - dotnet restore
+    - dotnet build -c Release --no-restore -warnaserror
+
+# ---------------------------------------------------------------- security
+sast:
+  stage: security
+  image: semgrep/semgrep:latest
+  needs: []
+  script:
+    - semgrep scan --config p/default --severity ERROR --error --gitlab-sast --output gl-sast-report.json "$SERVICE_PATH"
+  artifacts:
+    when: always
+    reports:
+      sast: gl-sast-report.json
+
+sca:
+  stage: security
+  image:
+    name: aquasec/trivy:latest
+    entrypoint: [""]
+  needs: []
+  script:
+    - trivy fs --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$SERVICE_PATH"
+
+# ---------------------------------------------------------------- container
+image:
+  stage: container
+  image: docker:27
+  services: [docker:27-dind]
+  variables:
+    DOCKER_TLS_CERTDIR: "/certs"
+  before_script:
+    # Trivy talks to the dind daemon through DOCKER_HOST / DOCKER_CERT_PATH set by GitLab
+    - apk add --no-cache curl
+    - curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+  script:
+    - docker build -t "$REGISTRY/$SERVICE_NAME:$IMAGE_TAG" "$SERVICE_PATH"
+    - trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$REGISTRY/$SERVICE_NAME:$IMAGE_TAG"
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then
+        echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+        docker push "$REGISTRY/$SERVICE_NAME:$IMAGE_TAG"
+      fi
+
+# ---------------------------------------------------------------- deploy (GitOps)
+deploy:stg:
+  stage: deploy
+  image: alpine:3.20
+  environment: stg
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  before_script:
+    - apk add --no-cache git yq
+  script:
+    # GITOPS_TOKEN: project access token with write_repository on the GitOps repo (masked CI variable)
+    - git clone "https://oauth2:${GITOPS_TOKEN}@${CI_SERVER_HOST}/${GITOPS_REPO}.git" gitops
+    - cd gitops
+    - TAG="$IMAGE_TAG" yq -i '.image.tag = strenv(TAG)' "gitops/apps/stg/$SERVICE_NAME/values.yaml"
+    - git config user.name "GitLab CI" && git config user.email "ci@example.internal"
+    - git commit -am "deploy(stg): $SERVICE_NAME -> $IMAGE_TAG" || { echo "No change"; exit 0; }
+    - git push origin HEAD:main

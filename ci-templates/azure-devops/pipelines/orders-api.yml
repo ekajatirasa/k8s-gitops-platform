@@ -1,0 +1,27 @@
+# Service pipeline for orders-api: ~20 lines, no logic of its own.
+# All behaviour lives in the shared template repository, so a fix there reaches every service.
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [apps/orders-api]
+
+pr:
+  paths:
+    include: [apps/orders-api]
+
+resources:
+  repositories:
+    - repository: templates
+      type: git
+      name: Platform/pipeline-templates
+      ref: refs/tags/v1 # pin templates to a version; upgrade services deliberately
+    - repository: gitops-config
+      type: git
+      name: Platform/gitops-config
+
+extends:
+  template: templates/node-service.yml@templates
+  parameters:
+    serviceName: orders-api
+    servicePath: apps/orders-api

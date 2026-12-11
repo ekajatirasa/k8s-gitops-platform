@@ -1,0 +1,29 @@
+# Shared DevSecOps stage. Open-source scanners here; in an enterprise setup the same
+# two jobs call Fortify SAST and Sonatype Nexus IQ (SCA) instead.
+parameters:
+  - name: servicePath
+    type: string
+
+stages:
+  - stage: Security
+    dependsOn: Build
+    jobs:
+      - job: sast
+        displayName: SAST (Semgrep)
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - script: |
+              pip install --quiet semgrep
+              semgrep scan --config p/default --severity ERROR --error ${{ parameters.servicePath }}
+            displayName: Semgrep
+
+      - job: sca
+        displayName: SCA (Trivy)
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - script: |
+              curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+              trivy fs --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 ${{ parameters.servicePath }}
+            displayName: Trivy filesystem scan

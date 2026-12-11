@@ -1,0 +1,41 @@
+# Shared deploy stage: commit the new tag to the GitOps repo; Argo CD does the rest.
+# Requires the GitOps repo to be declared under `resources.repositories` in the service pipeline
+# and the build service identity to have Contribute permission on it.
+parameters:
+  - name: serviceName
+    type: string
+  - name: gitopsRepo
+    type: string
+  - name: environment
+    type: string
+    default: stg
+
+stages:
+  - stage: Deploy_${{ parameters.environment }}
+    displayName: Deploy to ${{ parameters.environment }} (GitOps)
+    dependsOn: Container
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    variables:
+      imageTag: $[ substring(variables['Build.SourceVersion'], 0, 7) ]
+    jobs:
+      - deployment: bump
+        environment: ${{ parameters.environment }}
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: ${{ parameters.gitopsRepo }}
+                  persistCredentials: true
+                - script: |
+                    set -e
+                    file="gitops/apps/${{ parameters.environment }}/${{ parameters.serviceName }}/values.yaml"
+                    TAG="$(imageTag)" yq -i '.image.tag = strenv(TAG)' "$file"
+                    git config user.name  "Azure Pipelines"
+                    git config user.email "pipelines@example.internal"
+                    git add "$file"
+                    git diff --cached --quiet && { echo "No change"; exit 0; }
+                    git commit -m "deploy(${{ parameters.environment }}): ${{ parameters.serviceName }} -> $(imageTag)"
+                    git push origin HEAD:main
+                  displayName: Bump image tag

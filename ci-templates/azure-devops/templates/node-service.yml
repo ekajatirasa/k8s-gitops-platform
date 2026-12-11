@@ -1,0 +1,54 @@
+# Pipeline template for any Node.js service.
+# A service pipeline only "extends" this file and passes parameters (see ../pipelines/).
+# Stage order mirrors the GitHub Actions pipeline: Build -> Security -> Container -> Deploy (GitOps).
+parameters:
+  - name: serviceName
+    type: string
+  - name: servicePath
+    type: string
+  - name: nodeVersion
+    type: string
+    default: "22.x"
+  - name: registry
+    type: string
+    default: harbor.example.internal/platform
+  - name: registryServiceConnection
+    type: string
+    default: harbor-registry
+  - name: gitopsRepo
+    type: string
+    default: gitops-config
+
+stages:
+  - stage: Build
+    jobs:
+      - job: test
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: ${{ parameters.nodeVersion }}
+          - task: Cache@2
+            inputs:
+              key: 'npm | "$(Agent.OS)" | ${{ parameters.servicePath }}/package-lock.json'
+              path: $(Pipeline.Workspace)/.npm
+          - script: npm ci --cache $(Pipeline.Workspace)/.npm && npm test
+            workingDirectory: ${{ parameters.servicePath }}
+            displayName: Install and test
+
+  - template: stages/security.yml
+    parameters:
+      servicePath: ${{ parameters.servicePath }}
+
+  - template: stages/container.yml
+    parameters:
+      serviceName: ${{ parameters.serviceName }}
+      servicePath: ${{ parameters.servicePath }}
+      registry: ${{ parameters.registry }}
+      registryServiceConnection: ${{ parameters.registryServiceConnection }}
+
+  - template: stages/gitops-bump.yml
+    parameters:
+      serviceName: ${{ parameters.serviceName }}
+      gitopsRepo: ${{ parameters.gitopsRepo }}

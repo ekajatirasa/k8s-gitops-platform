@@ -1,0 +1,26 @@
+# Service pipeline for catalog-api — identical shape, different template.
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include: [apps/catalog-api]
+
+pr:
+  paths:
+    include: [apps/catalog-api]
+
+resources:
+  repositories:
+    - repository: templates
+      type: git
+      name: Platform/pipeline-templates
+      ref: refs/tags/v1
+    - repository: gitops-config
+      type: git
+      name: Platform/gitops-config
+
+extends:
+  template: templates/dotnet-service.yml@templates
+  parameters:
+    serviceName: catalog-api
+    servicePath: apps/catalog-api
