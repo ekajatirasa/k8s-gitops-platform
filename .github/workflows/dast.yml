@@ -28,7 +28,7 @@ jobs:
         run: |
           docker build -t "${{ matrix.service }}:dast" "apps/${{ matrix.service }}"
           docker run -d --name app -p 8080:8080 "${{ matrix.service }}:dast"
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             curl -fsS http://localhost:8080/healthz && exit 0
             sleep 2
           done

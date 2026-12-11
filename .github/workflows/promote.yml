@@ -42,7 +42,7 @@ jobs:
 
       - name: Open promotion PR
         if: steps.tag.outputs.changed == 'true'
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           branch: promote/${{ inputs.service }}-${{ steps.tag.outputs.tag }}
           commit-message: "deploy(prod): ${{ inputs.service }} -> ${{ steps.tag.outputs.tag }}"
