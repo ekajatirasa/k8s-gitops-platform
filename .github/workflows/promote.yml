@@ -1,0 +1,60 @@
+# Promote the image currently running in staging to production.
+# Opens a PR instead of pushing: production changes are always reviewed.
+name: promote-to-prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Service to promote
+        required: true
+        type: choice
+        options:
+          - orders-api
+          - catalog-api
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy staging tag to production
+        id: tag
+        env:
+          SERVICE: ${{ inputs.service }}
+        run: |
+          tag="$(yq '.image.tag' "gitops/apps/stg/${SERVICE}/values.yaml")"
+          current="$(yq '.image.tag' "gitops/apps/prod/${SERVICE}/values.yaml")"
+          if [ "$tag" = "$current" ]; then
+            echo "::notice::prod already runs ${tag}"; echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          TAG="$tag" yq -i '.image.tag = strenv(TAG)' "gitops/apps/prod/${SERVICE}/values.yaml"
+          {
+            echo "tag=${tag}"
+            echo "previous=${current}"
+            echo "changed=true"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Open promotion PR
+        if: steps.tag.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: promote/${{ inputs.service }}-${{ steps.tag.outputs.tag }}
+          commit-message: "deploy(prod): ${{ inputs.service }} -> ${{ steps.tag.outputs.tag }}"
+          title: "Promote ${{ inputs.service }} ${{ steps.tag.outputs.tag }} to production"
+          body: |
+            Promotes **${{ inputs.service }}** from staging to production.
+
+            | | Tag |
+            |---|---|
+            | Current prod | `${{ steps.tag.outputs.previous }}` |
+            | New prod | `${{ steps.tag.outputs.tag }}` |
+
+            After merge, sync `prod-${{ inputs.service }}` in Argo CD.
+            Rollback = revert this PR.
+          labels: promotion

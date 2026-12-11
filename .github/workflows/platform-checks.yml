@@ -1,0 +1,59 @@
+# Validates everything that isn't application code: chart, GitOps values, workflows.
+name: platform-checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - charts/**
+      - gitops/**
+      - .github/**
+      - observability/**
+      - ci-templates/**
+  pull_request:
+    paths:
+      - charts/**
+      - gitops/**
+      - .github/**
+      - observability/**
+      - ci-templates/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
+            | tar xz -C /usr/local/bin kubeconform
+
+      - name: Helm lint (all optional templates enabled)
+        run: helm lint charts/generic-service -f charts/generic-service/ci/test-values.yaml --strict
+
+      - name: Render every service/environment and validate against the Kubernetes schema
+        run: |
+          set -euo pipefail
+          for values in gitops/apps/*/*/values.yaml; do
+            env="$(basename "$(dirname "$(dirname "$values")")")"
+            svc="$(basename "$(dirname "$values")")"
+            echo "::group::${env}/${svc}"
+            helm template "$svc" charts/generic-service -n "$env" -f "$values" \
+              | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.30.0
+            echo "::endgroup::"
+          done
+
+      - name: yamllint
+        run: pipx run yamllint -c .yamllint.yml .
+
+      - name: actionlint
+        run: |
+          bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.4/scripts/download-actionlint.bash) 1.7.4
+          ./actionlint -color
