@@ -1,0 +1,23 @@
+# catalog-api — production
+image:
+  repository: ghcr.io/ekajatirasa/catalog-api
+  tag: "bootstrap" # changed only through a promotion PR (promote.yml)
+replicaCount: 2
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    memory: 384Mi
+env:
+  ASPNETCORE_ENVIRONMENT: Production
+ingress:
+  enabled: true
+  host: catalog.prod.localtest.me
+metrics:
+  serviceMonitor:
+    enabled: true

@@ -1,0 +1,39 @@
+# Production: same chart, same generator, but NO automated sync.
+# A release reaches prod only after a reviewed PR (see .github/workflows/promote.yml)
+# is merged AND someone presses Sync in Argo CD — two deliberate human gates.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-prod
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/ekajatirasa/k8s-gitops-platform.git
+        revision: main
+        directories:
+          - path: gitops/apps/prod/*
+  template:
+    metadata:
+      name: "prod-{{ .path.basename }}"
+      labels:
+        env: prod
+        service: "{{ .path.basename }}"
+    spec:
+      project: platform
+      source:
+        repoURL: https://github.com/ekajatirasa/k8s-gitops-platform.git
+        targetRevision: main
+        path: charts/generic-service
+        helm:
+          releaseName: "{{ .path.basename }}"
+          valueFiles:
+            - "../../{{ .path.path }}/values.yaml"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: prod
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true

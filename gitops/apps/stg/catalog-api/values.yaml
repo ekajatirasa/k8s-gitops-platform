@@ -1,0 +1,21 @@
+# catalog-api — staging
+image:
+  repository: ghcr.io/ekajatirasa/catalog-api
+  tag: "bootstrap" # updated automatically by CI on every merge to main
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false # single replica in staging
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    memory: 256Mi
+env:
+  ASPNETCORE_ENVIRONMENT: Staging
+ingress:
+  enabled: true
+  host: catalog.stg.localtest.me
+metrics:
+  serviceMonitor:
+    enabled: true

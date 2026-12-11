@@ -1,0 +1,15 @@
+# orders-api — staging
+image:
+  repository: ghcr.io/ekajatirasa/orders-api
+  tag: "bootstrap" # updated automatically by CI on every merge to main
+replicaCount: 1
+podDisruptionBudget:
+  enabled: false # single replica in staging
+env:
+  LOG_LEVEL: debug
+ingress:
+  enabled: true
+  host: orders.stg.localtest.me
+metrics:
+  serviceMonitor:
+    enabled: true
