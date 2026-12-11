@@ -1,7 +1,7 @@
 # catalog-api — staging
 image:
   repository: ghcr.io/ekajatirasa/catalog-api
-  tag: "bootstrap" # updated automatically by CI on every merge to main
+  tag: "f7bf507" # updated automatically by CI on every merge to main
 replicaCount: 1
 podDisruptionBudget:
   enabled: false # single replica in staging
