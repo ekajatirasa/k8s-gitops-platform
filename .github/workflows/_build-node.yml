@@ -1,0 +1,38 @@
+# Reusable "child" workflow: build and test any Node.js service.
+name: build-node
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: Path to the service, e.g. apps/orders-api
+        required: true
+        type: string
+      node-version:
+        required: false
+        type: string
+        default: "22"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+          cache-dependency-path: ${{ inputs.service-path }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test

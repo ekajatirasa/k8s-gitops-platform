@@ -1,0 +1,39 @@
+# Reusable "child" workflow: build any .NET service with warnings treated as errors.
+name: build-dotnet
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        description: Path to the service, e.g. apps/catalog-api
+        required: true
+        type: string
+      dotnet-version:
+        required: false
+        type: string
+        default: "8.0.x"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.service-path }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build (warnings as errors)
+        run: dotnet build -c Release --no-restore -warnaserror
+
+      - name: Publish
+        run: dotnet publish -c Release --no-build -o ${{ runner.temp }}/publish

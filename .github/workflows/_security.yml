@@ -1,0 +1,72 @@
+# Reusable "child" workflow: DevSecOps gates that run before any image is built.
+#   SAST - Semgrep        (at work: Fortify SAST)
+#   SCA  - Trivy (fs)     (at work: Sonatype Nexus IQ)
+# Results are uploaded to GitHub code scanning; HIGH/CRITICAL findings fail the pipeline.
+name: security
+
+on:
+  workflow_call:
+    inputs:
+      service-path:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  sast:
+    name: SAST (Semgrep)
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Semgrep scan
+        run: |
+          semgrep scan \
+            --config p/default \
+            --severity ERROR \
+            --sarif --output semgrep.sarif \
+            --error \
+            ${{ inputs.service-path }}
+
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep-${{ inputs.service-path }}
+
+  sca:
+    name: SCA (Trivy dependencies)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Trivy filesystem scan (report)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ inputs.service-path }}
+          format: sarif
+          output: trivy-fs.sarif
+          severity: HIGH,CRITICAL
+
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs-${{ inputs.service-path }}
+
+      - name: Trivy filesystem scan (gate)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: ${{ inputs.service-path }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
