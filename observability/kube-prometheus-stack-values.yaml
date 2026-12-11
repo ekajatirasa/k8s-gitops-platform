@@ -1,0 +1,42 @@
+# Values for prometheus-community/kube-prometheus-stack, sized for a local k3d cluster.
+# Installed by scripts/bootstrap.sh into the "monitoring" namespace.
+
+grafana:
+  adminPassword: admin # local demo only — use an existing secret in real clusters
+  ingress:
+    enabled: true
+    hosts: [grafana.localtest.me]
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    # Pick up ServiceMonitors / PrometheusRules from every namespace,
+    # not only ones labelled for this Helm release
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+
+# k3d/k3s runs these components inside the server process; their endpoints aren't scrapeable
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeEtcd:
+  enabled: false

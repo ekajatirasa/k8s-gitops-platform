@@ -1,0 +1,52 @@
+# Alerts for every service deployed with charts/generic-service.
+# Based on the RED metric both services expose: http_request_duration_seconds.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-service-alerts
+  namespace: monitoring
+spec:
+  groups:
+    - name: platform-services
+      rules:
+        - alert: ServiceHighErrorRate
+          expr: |
+            sum by (namespace, service) (rate(http_request_duration_seconds_count{status=~"5.."}[5m]))
+              /
+            sum by (namespace, service) (rate(http_request_duration_seconds_count[5m]))
+              > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }}: >5% of requests failing"
+            description: "5xx ratio is {{ $value | humanizePercentage }} over the last 5 minutes."
+
+        - alert: ServiceHighLatencyP95
+          expr: |
+            histogram_quantile(0.95,
+              sum by (namespace, service, le) (rate(http_request_duration_seconds_bucket[5m]))
+            ) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.service }} in {{ $labels.namespace }}: p95 latency above 500ms"
+            description: "p95 latency is {{ $value | humanizeDuration }}."
+
+        - alert: PodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace=~"stg|prod"}[15m]) > 3
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }} restarted more than 3 times in 15m"
+
+        - alert: DeploymentReplicasUnavailable
+          expr: |
+            kube_deployment_status_replicas_unavailable{namespace="prod"} > 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.deployment }} in prod has unavailable replicas for 10m"
