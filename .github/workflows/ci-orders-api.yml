@@ -1,0 +1,61 @@
+# "Parent" pipeline for orders-api: only wires reusable stages together.
+# Pull requests: build + test + security + image scan (no push).
+# Main:          all of the above, then push the image and deploy to staging via GitOps.
+name: ci-orders-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/orders-api/**
+      - .github/workflows/ci-orders-api.yml
+      - .github/workflows/_build-node.yml
+      - .github/workflows/_security.yml
+      - .github/workflows/_container.yml
+  pull_request:
+    paths:
+      - apps/orders-api/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-orders-api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build-node.yml
+    with:
+      service-path: apps/orders-api
+
+  security:
+    needs: build
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/_security.yml
+    with:
+      service-path: apps/orders-api
+
+  container:
+    needs: security
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_container.yml
+    with:
+      service-name: orders-api
+      service-path: apps/orders-api
+      push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+  deploy-stg:
+    needs: container
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_gitops-bump.yml
+    with:
+      service-name: orders-api
+      image-tag: ${{ needs.container.outputs.image-tag }}

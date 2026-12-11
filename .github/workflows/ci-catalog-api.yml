@@ -1,0 +1,59 @@
+# "Parent" pipeline for catalog-api — same stages as orders-api, different build child.
+name: ci-catalog-api
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/catalog-api/**
+      - .github/workflows/ci-catalog-api.yml
+      - .github/workflows/_build-dotnet.yml
+      - .github/workflows/_security.yml
+      - .github/workflows/_container.yml
+  pull_request:
+    paths:
+      - apps/catalog-api/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-catalog-api-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/_build-dotnet.yml
+    with:
+      service-path: apps/catalog-api
+
+  security:
+    needs: build
+    permissions:
+      contents: read
+      security-events: write
+    uses: ./.github/workflows/_security.yml
+    with:
+      service-path: apps/catalog-api
+
+  container:
+    needs: security
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/_container.yml
+    with:
+      service-name: catalog-api
+      service-path: apps/catalog-api
+      push: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+  deploy-stg:
+    needs: container
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_gitops-bump.yml
+    with:
+      service-name: catalog-api
+      image-tag: ${{ needs.container.outputs.image-tag }}
